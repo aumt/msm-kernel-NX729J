@@ -3,12 +3,11 @@
  * SUSFS — 内核级 root 隐藏。上游项目 SUSFS4KSU：
  *         https://gitlab.com/simonpunk/susfs4ksu
  *
- * 来源: 上游 kernel_patches/include/linux/susfs_def.h，对应版本 SUSFS_VERSION "v2.3.0"
- *       （分支 gki-android13-5.15，提交 0b5f967；版本号定义见 include/linux/susfs.h）。
+ * 来源: 上游 kernel_patches/include/linux/susfs_def.h，对应版本 SUSFS_VERSION "v2.4.0"
+ *       （分支 gki-android13-5.15，提交 c5bef918；版本号定义见 include/linux/susfs.h）。
  * 许可: GPL-3.0。上游仓库根 LICENSE 为 GPLv3 全文；上游未在源文件内
  *       逐文件声明，此处按 GPL-3.0-only 处理。
- * 改动: 有。为适配本内核树（5.15 与配套 KernelSU 的 SUSFS 接口）作过
- *       修改，与上游 v2.3.0 并非逐字一致，差异见本仓库提交历史。
+ * 改动: 仅添加本来源/许可头；代码与上游 v2.4.0 逐字一致。
  * 注意: 本内核树整体为 GPL-2.0-only（仓库根 COPYING），与 GPL-3.0
  *       互不兼容；此处如实标注上游许可，不代表合并分发在法律上成立。
  */
@@ -16,6 +15,7 @@
 #define KSU_SUSFS_DEF_H
 
 #include <linux/bits.h>
+#include <linux/bitops.h>
 #include <linux/bitmap.h>
 #include <linux/string.h>
 
@@ -28,6 +28,7 @@
 #define CMD_SUSFS_SET_ANDROID_DATA_ROOT_PATH 0x55551 /* deprecated */
 #define CMD_SUSFS_SET_SDCARD_ROOT_PATH 0x55552 /* deprecated */
 #define CMD_SUSFS_ADD_SUS_PATH_LOOP 0x55553
+#define CMD_SUSFS_SET_SUS_PATH_UID_FILTER 0x55554
 #define CMD_SUSFS_ADD_SUS_MOUNT 0x55560 /* deprecated */
 #define CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS 0x55561
 #define CMD_SUSFS_UMOUNT_FOR_ZYGOTE_ISO_SERVICE 0x55562 /* deprecated */
@@ -66,6 +67,12 @@
 #define FUSE_SUPER_MAGIC 0x65735546
 #endif
 
+#define SUSFS_APP_STR_BUF_SIZE 65535
+#define SUSFS_UID_FILTER_MIN_UID 10000
+#define SUSFS_UID_FILTER_MAX_UID 19999
+#define SUSFS_UID_FILTER_UID_NUM (SUSFS_UID_FILTER_MAX_UID - SUSFS_UID_FILTER_MIN_UID + 1)
+#define SUSFS_UID_FILTER_BITMAP_LEN BITS_TO_LONGS(SUSFS_UID_FILTER_UID_NUM)
+
 /*
  * mnt->mnt.mnt_flags => An 'int' primitive storing flag 'VFSMOUNT_MNT_FLAGS_'
  * task_struct->thread_info.flags => storing flag 'TIF_' which is an unsigned long primitive :D
@@ -93,19 +100,6 @@
 
 #define STATX_SUS_KSTAT 0x10000000U
 #define STATX_SUS_KSTAT_FUSE 0x20000000U
-
-/*****************************************/
-/* getpriority uid filter (bitmap)       */
-/*****************************************/
-/* The uids that are hidden from the apps that abuse the getpriority syscall
- * to find out the existing uids. Only the uids within the app uid range
- * (10000 - 19999) are supported.
- */
-#define SUSFS_PRIORITY_UID_FILTER_MIN_UID 10000
-#define SUSFS_PRIORITY_UID_FILTER_MAX_UID 19999
-#define SUSFS_PRIORITY_UID_FILTER_UID_NUM (SUSFS_PRIORITY_UID_FILTER_MAX_UID - SUSFS_PRIORITY_UID_FILTER_MIN_UID + 1)
-#define SUSFS_PRIORITY_UID_FILTER_BITMAP_LEN BITS_TO_LONGS(SUSFS_PRIORITY_UID_FILTER_UID_NUM)
-#define SUSFS_APP_STR_BUF_SIZE 65535
 
 static inline bool susfs_starts_with(const char *str, const char *prefix) {
     while (*prefix) {
