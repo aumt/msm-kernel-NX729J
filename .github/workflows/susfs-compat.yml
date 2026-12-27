@@ -1,0 +1,62 @@
+name: SUSFS × BakaSU Compatibility Check
+
+# 每周检测一次：上游 BakaSU（main tip）需要的 SUSFS 接口，
+# 是否都能在四个内核分支（nx729j-5.15.41 / 104 / 144 / 167）的 SUSFS 里找到。
+# 任一分支不兼容时 job 失败，GitHub 会向最后修改本 cron 的用户发送失败邮件通知。
+# 触发方式：自动定时（每周一 02:00 CST，即周日 18:00 UTC）+ 手动 workflow_dispatch。
+
+on:
+  schedule:
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+    inputs:
+      bakasu_ref:
+        description: 'BakaSU 源码版本（留空=上游 main tip；可填 tag/分支/提交号）'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  susfs-bakasu-compat:
+    name: SUSFS × BakaSU 接口兼容性
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 检出本仓库（默认分支）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 拉取所有内核分支引用
+        run: |
+          set -e
+          git fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+          echo "待检查分支:"
+          git for-each-ref --format='  %(refname:strip=3) %(objectname:short=12)' 'refs/remotes/origin/nx729j-5.15.*'
+
+      - name: 拉取 BakaSU 上游源码
+        env:
+          BAKASU_REF: ${{ github.event.inputs.bakasu_ref }}
+        run: |
+          set -e
+          rm -rf /tmp/BakaSU
+          if [ -n "$BAKASU_REF" ]; then
+            echo "使用指定 BakaSU ref: $BAKASU_REF"
+            git clone --quiet https://github.com/Baka-SU/BakaSU /tmp/BakaSU
+            git -C /tmp/BakaSU checkout --quiet "$BAKASU_REF"
+          else
+            echo "使用 BakaSU 上游 main tip（每次检测都取最新）"
+            git clone --quiet --depth=1 https://github.com/Baka-SU/BakaSU /tmp/BakaSU
+          fi
+          BAKASU_SHA=$(git -C /tmp/BakaSU rev-parse HEAD)
+          echo "BakaSU commit: $BAKASU_SHA"
+          echo "- BakaSU commit: \`$BAKASU_SHA\` ($(git -C /tmp/BakaSU show -s --format='%ci' HEAD))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 检查 SUSFS × BakaSU 兼容性
+        run: |
+          set -e
+          python3 .github/scripts/check_susfs_bakasu_compat.py /tmp/BakaSU/kernel
